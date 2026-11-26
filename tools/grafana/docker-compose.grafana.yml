@@ -1,0 +1,14 @@
+# Adds sending to Grafana (Loki, Prometheus or Mimir) to the Docker Compose collector.
+# Add it to COMPOSE_FILE in .env (see .env.example), then: docker compose up -d
+# In .env:
+#   LOKI_OTLP_URL=http://loki.internal:3100/otlp
+#   PROMETHEUS_OTLP_URL=http://prometheus.internal:9090/api/v1/otlp
+
+services:
+  collector:
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/grafana.yaml"]
+    environment:
+      LOKI_OTLP_URL: ${LOKI_OTLP_URL:?set LOKI_OTLP_URL in .env}
+      PROMETHEUS_OTLP_URL: ${PROMETHEUS_OTLP_URL:?set PROMETHEUS_OTLP_URL in .env}
+    volumes:
+      - ./collector.grafana.yaml:/etc/otelcol/grafana.yaml:ro

@@ -1,0 +1,31 @@
+# Datadog, path 2: the collector forwards over OTLP to a Datadog Agent, which sends to Datadog.
+# Added to config.yaml, which stays unchanged: the collector reads both files,
+# and the lists below replace those of config.yaml. The JSON Lines file is kept.
+
+extensions:
+  # Queue on disk, in data/queue: if the tool stops answering, or if the
+  # collector restarts, pending sends are kept and resumed.
+  file_storage/queue:
+    directory: /data/queue
+    create_directory: true
+    compaction:
+      directory: /data/queue
+      on_start: true
+
+exporters:
+  otlp_http/datadog-agent:
+    endpoint: ${env:DD_AGENT_OTLP_URL} # http://datadog-agent:4318
+    sending_queue:
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+    retry_on_failure:
+      max_elapsed_time: 0 # retries with no time limit
+
+service:
+  extensions: [bearertokenauth, health_check, file_storage/queue]
+  pipelines:
+    logs:
+      exporters: [file/logs, otlp_http/datadog-agent]
+    metrics:
+      exporters: [file/metrics, otlp_http/datadog-agent]

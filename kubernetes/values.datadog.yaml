@@ -1,0 +1,59 @@
+# Adds sending to Datadog (datadog exporter) to the collector of the Helm chart.
+# Same blocks as collector.datadog.yaml (Docker Compose setup); Helm merges them with
+# values.yaml, and the lists below replace those of values.yaml.
+# API key: a "datadog" Secret, created from a datadog.env file (mode 600) that holds the
+# line DD_API_KEY=<your key>, then the chart:
+#   kubectl -n cursor-otel create secret generic datadog --from-env-file=datadog.env
+#   helm upgrade --install cursor-otel opentelemetry-collector \
+#     --repo https://open-telemetry.github.io/opentelemetry-helm-charts --version 0.183.2 \
+#     --namespace cursor-otel -f values.yaml -f values.datadog.yaml
+
+# This (alpha) feature gate passes metric delivery failures back to the disk queue.
+# Without it, the exporter keeps its retries in memory: lost if the pod restarts during a
+# Datadog outage. No equivalent for logs in 0.166.0.
+command:
+  extraArgs:
+    - --feature-gates=datadog.serializerexporter.UseSyncForwarder
+
+extraEnvs:
+  - name: DD_API_KEY
+    valueFrom:
+      secretKeyRef:
+        name: datadog
+        key: DD_API_KEY
+  - name: DD_SITE
+    value: datadoghq.eu # your Datadog site
+
+config:
+  extensions:
+    # Queue on disk, on the persistent volume (/data/queue). As with Compose, it keeps the
+    # metrics; logs are acknowledged by the exporter before they are sent.
+    file_storage/queue:
+      directory: /data/queue
+      create_directory: true
+      compaction:
+        directory: /data/queue
+        on_start: true
+
+  exporters:
+    datadog:
+      api:
+        key: ${env:DD_API_KEY}
+        site: ${env:DD_SITE}
+      hostname: cursor-otel-collector
+      metrics:
+        resource_attributes_as_tags: true
+      sending_queue:
+        storage: file_storage/queue
+        sizer: bytes
+        queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+      retry_on_failure:
+        max_elapsed_time: 0 # retries with no time limit
+
+  service:
+    extensions: [bearertokenauth, health_check, file_storage/queue]
+    pipelines:
+      logs:
+        exporters: [file/logs, datadog]
+      metrics:
+        exporters: [file/metrics, datadog]

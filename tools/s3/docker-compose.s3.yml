@@ -1,0 +1,21 @@
+# Adds sending to S3 to the Docker Compose collector.
+# Add it to COMPOSE_FILE in .env (see .env.example), then: docker compose up -d
+# In .env:
+#   S3_REGION=eu-west-3
+#   S3_BUCKET=cursor-otel
+#   S3_ENDPOINT=https://minio.internal:9000
+#   AWS_ACCESS_KEY_ID=...
+#   AWS_SECRET_ACCESS_KEY=...
+
+services:
+  collector:
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/s3.yaml"]
+    environment:
+      S3_REGION: ${S3_REGION:?set S3_REGION in .env}
+      S3_BUCKET: ${S3_BUCKET:?set S3_BUCKET in .env}
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      # With an IAM role (machine on AWS), remove these two lines.
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?set AWS_ACCESS_KEY_ID in .env}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?set AWS_SECRET_ACCESS_KEY in .env}
+    volumes:
+      - ./collector.s3.yaml:/etc/otelcol/s3.yaml:ro

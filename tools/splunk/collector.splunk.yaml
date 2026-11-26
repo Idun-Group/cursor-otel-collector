@@ -1,0 +1,49 @@
+# Splunk: logs and metrics through the HTTP Event Collector (HEC).
+# Added to config.yaml, which stays unchanged: the collector reads both files,
+# and the lists below replace those of config.yaml. The JSON Lines file is kept.
+# Needed in Splunk: an events index "cursor", a metrics index "cursor_metrics",
+# and a HEC token allowed on both.
+
+extensions:
+  # Queue on disk, in data/queue: if the tool stops answering, or if the
+  # collector restarts, pending sends are kept and resumed.
+  file_storage/queue:
+    directory: /data/queue
+    create_directory: true
+    compaction:
+      directory: /data/queue
+      on_start: true
+
+exporters:
+  splunk_hec/logs:
+    endpoint: ${env:SPLUNK_HEC_URL} # https://splunk.internal:8088/services/collector
+    token: ${env:SPLUNK_HEC_TOKEN}
+    index: cursor
+    source: cursor
+    sourcetype: cursor:otel
+    sending_queue:
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+    retry_on_failure:
+      max_elapsed_time: 0 # retries with no time limit
+  splunk_hec/metrics:
+    endpoint: ${env:SPLUNK_HEC_URL}
+    token: ${env:SPLUNK_HEC_TOKEN}
+    index: cursor_metrics
+    source: cursor
+    sourcetype: cursor:otel:metrics
+    sending_queue:
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+    retry_on_failure:
+      max_elapsed_time: 0
+
+service:
+  extensions: [bearertokenauth, health_check, file_storage/queue]
+  pipelines:
+    logs:
+      exporters: [file/logs, splunk_hec/logs]
+    metrics:
+      exporters: [file/metrics, splunk_hec/metrics]

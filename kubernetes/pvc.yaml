@@ -1,0 +1,13 @@
+# Persistent volume for the collector JSON Lines files.
+# ReadWriteOnce: one node at a time, hence a single collector replica.
+# Without storageClassName, the cluster default class is used.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cursor-otel-data
+  namespace: cursor-otel
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi

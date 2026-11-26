@@ -1,0 +1,64 @@
+# OpenTelemetry Collector for the Cursor OTLP export, on a VM with Docker Compose.
+# Start: cp .env.example .env, fill in .env, then: docker compose up -d
+# Data lands in ./data (JSON Lines).
+
+services:
+  # One-off setup task, which exits right away:
+  # - gives ./data and its content to user 10001, the user of the collector image;
+  #   the folder gets mode 0700;
+  # - copies busybox for the health check (the collector image has no shell and no curl).
+  prepare:
+    image: busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aedda1924609decd6f6
+    command: ["sh", "-c", "chown -R 10001:10001 /data && chmod 0700 /data && cp /bin/busybox /tools/busybox"]
+    volumes:
+      - ./data:/data
+      - tools:/tools
+    restart: "no"
+
+  collector:
+    # Version pinned by digest: the same image everywhere, updated only on purpose.
+    image: otel/opentelemetry-collector-contrib:0.166.0@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f
+    user: "10001:10001"
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      CURSOR_OTLP_TOKEN: ${CURSOR_OTLP_TOKEN:?set CURSOR_OTLP_TOKEN in .env}
+      # Token rotation: when empty in .env, it takes the value of CURSOR_OTLP_TOKEN.
+      CURSOR_OTLP_TOKEN_NEXT: ${CURSOR_OTLP_TOKEN_NEXT:-${CURSOR_OTLP_TOKEN}}
+      BLOCKED_EMAILS: ${BLOCKED_EMAILS:-}
+      RETENTION_DAYS: ${RETENTION_DAYS:-90}
+      # The Go garbage collector aims at 1,600 MiB, below the container limit (2 GB).
+      GOMEMLIMIT: 1600MiB
+    volumes:
+      - ./config.yaml:/etc/otelcol/config.yaml:ro
+      - ./data:/data
+      - tools:/tools:ro
+    ports:
+      # Local only: the reverse proxy (TLS) sits in front.
+      - "127.0.0.1:${OTLP_PORT:-4318}:4318"
+      - "127.0.0.1:${HEALTH_PORT:-13133}:13133"
+    depends_on:
+      prepare:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/tools/busybox", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:13133/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 2g
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  tools:

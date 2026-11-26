@@ -1,0 +1,61 @@
+# S3 (AWS S3, MinIO or another compatible store): one compressed JSON object per send.
+# Added to config.yaml, which stays unchanged: the collector reads both files,
+# and the lists below replace those of config.yaml. The JSON Lines file is kept.
+# Access keys come from the AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY variables
+# (or from the IAM role of the machine on AWS).
+
+extensions:
+  # Queue on disk, in data/queue: if the tool stops answering, or if the
+  # collector restarts, pending sends are kept and resumed.
+  file_storage/queue:
+    directory: /data/queue
+    create_directory: true
+    compaction:
+      directory: /data/queue
+      on_start: true
+
+exporters:
+  awss3/logs:
+    s3uploader:
+      region: ${env:S3_REGION}
+      s3_bucket: ${env:S3_BUCKET}
+      s3_prefix: cursor/logs
+      # MinIO and compatible stores: their URL, and path-style addressing.
+      # AWS S3: remove these two lines.
+      endpoint: ${env:S3_ENDPOINT}
+      s3_force_path_style: true
+      compression: gzip
+      unique_key_func_name: uuidv7
+    marshaler: otlp_json
+    sending_queue: # off by default for this exporter
+      enabled: true
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+    retry_on_failure:
+      max_elapsed_time: 0 # retries with no time limit
+  awss3/metrics:
+    s3uploader:
+      region: ${env:S3_REGION}
+      s3_bucket: ${env:S3_BUCKET}
+      s3_prefix: cursor/metrics
+      endpoint: ${env:S3_ENDPOINT}
+      s3_force_path_style: true
+      compression: gzip
+      unique_key_func_name: uuidv7
+    marshaler: otlp_json
+    sending_queue:
+      enabled: true
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+    retry_on_failure:
+      max_elapsed_time: 0
+
+service:
+  extensions: [bearertokenauth, health_check, file_storage/queue]
+  pipelines:
+    logs:
+      exporters: [file/logs, awss3/logs]
+    metrics:
+      exporters: [file/metrics, awss3/metrics]

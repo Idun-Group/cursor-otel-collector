@@ -1,0 +1,46 @@
+# Elastic: logs and metrics in Elasticsearch, searchable in Kibana (Discover).
+# Added to config.yaml, which stays unchanged: the collector reads both files,
+# and the lists below replace those of config.yaml. The JSON Lines file is kept.
+# Data goes to the logs-generic.otel-default and metrics-generic.otel-default data streams.
+
+extensions:
+  # Queue on disk, in data/queue: if the tool stops answering, or if the
+  # collector restarts, pending sends are kept and resumed.
+  file_storage/queue:
+    directory: /data/queue
+    create_directory: true
+    compaction:
+      directory: /data/queue
+      on_start: true
+
+processors:
+  # Cursor can deliver a log twice, with the same cursor.event.id. Used as the
+  # document id, it makes Elasticsearch refuse the duplicate: a single copy is kept.
+  transform/elastic-id:
+    log_statements:
+      - set(log.attributes["elasticsearch.document_id"], log.attributes["cursor.event.id"]) where log.attributes["cursor.event.id"] != nil
+
+exporters:
+  elasticsearch:
+    endpoint: ${env:ELASTICSEARCH_URL} # https://elasticsearch.internal:9200
+    api_key: ${env:ELASTICSEARCH_API_KEY} # encoded key ("encoded" field at creation)
+    logs_dynamic_id:
+      enabled: true
+    sending_queue:
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+    # This exporter has its own retries (2 by default): they are extended, at most one
+    # attempt per minute, to cover an Elasticsearch outage of several days.
+    retry:
+      max_retries: 10000
+      max_interval: 1m
+
+service:
+  extensions: [bearertokenauth, health_check, file_storage/queue]
+  pipelines:
+    logs:
+      processors: [memory_limiter, filter/blocklist, transform/elastic-id]
+      exporters: [file/logs, elasticsearch]
+    metrics:
+      exporters: [file/metrics, elasticsearch]

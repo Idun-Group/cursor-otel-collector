@@ -1,0 +1,18 @@
+# API key of the collector: write to the logs-* and metrics-* data streams, nothing else.
+# Run it in Kibana (Dev Tools) with an administrator account. Keep the "encoded" field
+# of the response: it is ELASTICSEARCH_API_KEY.
+POST /_security/api_key
+{
+  "name": "cursor-otel-collector",
+  "role_descriptors": {
+    "cursor_otel_writer": {
+      "cluster": ["monitor"],
+      "indices": [
+        {
+          "names": ["logs-*", "metrics-*"],
+          "privileges": ["auto_configure", "create_doc"]
+        }
+      ]
+    }
+  }
+}

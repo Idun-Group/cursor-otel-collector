@@ -1,0 +1,14 @@
+# Adds sending to Elasticsearch to the Docker Compose collector.
+# Add it to COMPOSE_FILE in .env (see .env.example), then: docker compose up -d
+# In .env:
+#   ELASTICSEARCH_URL=https://elasticsearch.internal:9200
+#   ELASTICSEARCH_API_KEY=...   (see elastic-api-key.http)
+
+services:
+  collector:
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/elastic.yaml"]
+    environment:
+      ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:?set ELASTICSEARCH_URL in .env}
+      ELASTICSEARCH_API_KEY: ${ELASTICSEARCH_API_KEY:?set ELASTICSEARCH_API_KEY in .env}
+    volumes:
+      - ./collector.elastic.yaml:/etc/otelcol/elastic.yaml:ro

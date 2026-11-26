@@ -1,0 +1,8 @@
+.env
+data/
+tls/
+cursor-otel.env
+datadog.env
+*.pem
+proxy/nginx/cursor-allowlist.conf
+proxy/caddy/cursor-allowlist.caddy

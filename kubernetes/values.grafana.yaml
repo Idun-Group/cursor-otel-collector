@@ -1,0 +1,63 @@
+# Adds sending to Grafana (Loki, Prometheus or Mimir) to the collector of the Helm chart.
+# Same blocks as collector.grafana.yaml (Docker Compose setup); Helm merges them with
+# values.yaml, and the lists below replace those of values.yaml.
+#   helm upgrade --install cursor-otel opentelemetry-collector \
+#     --repo https://open-telemetry.github.io/opentelemetry-helm-charts --version 0.183.2 \
+#     --namespace cursor-otel -f values.yaml -f values.grafana.yaml
+
+extraEnvs:
+  - name: LOKI_OTLP_URL
+    value: http://loki.monitoring:3100/otlp # your Loki
+  - name: PROMETHEUS_OTLP_URL
+    value: http://prometheus.monitoring:9090/api/v1/otlp # your Prometheus, or Mimir: .../otlp
+
+config:
+  extensions:
+    # Queue on disk, on the persistent volume (/data/queue).
+    file_storage/queue:
+      directory: /data/queue
+      create_directory: true
+      compaction:
+        directory: /data/queue
+        on_start: true
+
+  processors:
+    # Loki does not keep the OTLP event name: it is copied into an attribute.
+    transform/loki:
+      log_statements:
+        - set(log.attributes["event.name"], log.event_name) where log.event_name != ""
+    # Prometheus: resource attributes (email, surface...) copied as labels.
+    transform/prometheus:
+      metric_statements:
+        - merge_maps(datapoint.attributes, resource.attributes, "insert")
+    # Cursor deltas turned into cumulative totals.
+    delta_to_cumulative:
+      max_stale: 1h
+
+  exporters:
+    otlp_http/loki:
+      endpoint: ${env:LOKI_OTLP_URL}
+      sending_queue:
+        storage: file_storage/queue
+        sizer: bytes
+        queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+      retry_on_failure:
+        max_elapsed_time: 0 # retries with no time limit
+    otlp_http/prometheus:
+      endpoint: ${env:PROMETHEUS_OTLP_URL}
+      sending_queue:
+        storage: file_storage/queue
+        sizer: bytes
+        queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+      retry_on_failure:
+        max_elapsed_time: 0
+
+  service:
+    extensions: [bearertokenauth, health_check, file_storage/queue]
+    pipelines:
+      logs:
+        processors: [memory_limiter, filter/blocklist, transform/loki]
+        exporters: [file/logs, otlp_http/loki]
+      metrics:
+        processors: [memory_limiter, filter/blocklist, transform/prometheus, delta_to_cumulative]
+        exporters: [file/metrics, otlp_http/prometheus]

@@ -1,0 +1,41 @@
+# Datadog, path 1: the datadog exporter of the collector sends straight to the Datadog API.
+# Added to config.yaml, which stays unchanged: the collector reads both files,
+# and the lists below replace those of config.yaml. The JSON Lines file is kept.
+
+extensions:
+  # Queue on disk, in data/queue: if Datadog stops answering, or if the collector restarts,
+  # pending metrics are kept and resumed (with the feature gate of docker-compose.datadog.yml).
+  # Logs are acknowledged by the exporter before they are sent: a restart during a Datadog
+  # outage loses them for Datadog (the file keeps them).
+  file_storage/queue:
+    directory: /data/queue
+    create_directory: true
+    compaction:
+      directory: /data/queue
+      on_start: true
+
+exporters:
+  datadog:
+    api:
+      key: ${env:DD_API_KEY}
+      site: ${env:DD_SITE} # datadoghq.eu, datadoghq.com, us5.datadoghq.com...
+    # Fixed host name: avoids automatic detection (slow at startup, no use here).
+    hostname: cursor-otel-collector
+    metrics:
+      # Resource attributes (email, surface, team...) become metric tags.
+      # Useful per person; each combination counts as a custom metric.
+      resource_attributes_as_tags: true
+    sending_queue:
+      storage: file_storage/queue
+      sizer: bytes
+      queue_size: 5368709120 # 5 GiB pending at most; above, 503 (Cursor resends the logs)
+    retry_on_failure:
+      max_elapsed_time: 0 # retries with no time limit
+
+service:
+  extensions: [bearertokenauth, health_check, file_storage/queue]
+  pipelines:
+    logs:
+      exporters: [file/logs, datadog]
+    metrics:
+      exporters: [file/metrics, datadog]

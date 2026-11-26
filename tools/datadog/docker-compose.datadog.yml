@@ -1,0 +1,18 @@
+# Adds sending to Datadog (datadog exporter) to the Docker Compose collector.
+# Add it to COMPOSE_FILE in .env (see .env.example), then: docker compose up -d
+# In .env:
+#   DD_API_KEY=...
+#   DD_SITE=datadoghq.eu
+
+services:
+  collector:
+    # This (alpha) feature gate passes metric delivery failures back to the disk queue.
+    # Without it, the exporter keeps its retries in memory: lost if the collector restarts
+    # during a Datadog outage. No equivalent for logs in 0.166.0.
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/datadog.yaml",
+              "--feature-gates=datadog.serializerexporter.UseSyncForwarder"]
+    environment:
+      DD_API_KEY: ${DD_API_KEY:?set DD_API_KEY in .env}
+      DD_SITE: ${DD_SITE:?set DD_SITE in .env}
+    volumes:
+      - ./collector.datadog.yaml:/etc/otelcol/datadog.yaml:ro

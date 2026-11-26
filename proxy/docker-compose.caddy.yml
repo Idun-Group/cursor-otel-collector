@@ -1,0 +1,21 @@
+# Caddy with HTTPS in front of the collector. Put it next to docker-compose.yml.
+# Add it to COMPOSE_FILE in .env (see .env.example), then: docker compose up -d
+# Needs: ./tls/fullchain.pem and ./tls/privkey.pem, ./caddy/cursor-allowlist.caddy (make-allowlist.sh).
+
+services:
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy/cursor-allowlist.caddy:/etc/caddy/cursor-allowlist.caddy:ro
+      - ./tls:/etc/caddy/tls:ro
+      - caddy-data:/data
+    depends_on:
+      collector:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  caddy-data:

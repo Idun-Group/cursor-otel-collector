@@ -1,0 +1,31 @@
+# Adds a Datadog Agent, with OTLP ingestion, behind the Docker Compose collector.
+# Add it to COMPOSE_FILE in .env (see .env.example), then: docker compose up -d
+# In .env:
+#   DD_API_KEY=...
+#   DD_SITE=datadoghq.eu
+# Only the collector can reach the Agent (no published port): its OTLP receiver
+# has no authentication.
+
+services:
+  datadog-agent:
+    image: datadog/agent:7.86.0@sha256:4bd7056e94b38648710768afd3bedf76f1d5f473c3dc47ecebe32bf02558c410
+    environment:
+      DD_API_KEY: ${DD_API_KEY:?set DD_API_KEY in .env}
+      DD_SITE: ${DD_SITE:?set DD_SITE in .env}
+      DD_HOSTNAME: cursor-otel-agent
+      DD_LOGS_ENABLED: "true"
+      DD_OTLP_CONFIG_RECEIVER_PROTOCOLS_HTTP_ENDPOINT: 0.0.0.0:4318
+      DD_OTLP_CONFIG_LOGS_ENABLED: "true"
+      # Email, surface, team... as metric tags (like resource_attributes_as_tags in path 1)
+      DD_OTLP_CONFIG_METRICS_RESOURCE_ATTRIBUTES_AS_TAGS: "true"
+    restart: unless-stopped
+
+  collector:
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/datadog-agent.yaml"]
+    environment:
+      DD_AGENT_OTLP_URL: http://datadog-agent:4318
+    volumes:
+      - ./collector.datadog-agent.yaml:/etc/otelcol/datadog-agent.yaml:ro
+    depends_on:
+      datadog-agent:
+        condition: service_started

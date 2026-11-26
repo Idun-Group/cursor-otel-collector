@@ -1,0 +1,37 @@
+# One-off reader pod: the collector image has no shell, so the files are read from
+# this pod, which mounts the same volume read-only.
+#   kubectl apply -f reader.yaml
+#   kubectl -n cursor-otel exec cursor-otel-reader -- cat /data/cursor-logs.jsonl | jq ...
+#   kubectl delete -f reader.yaml
+# ReadWriteOnce volume: on a cluster with several nodes, this pod must run on the node
+# of the collector (uncomment nodeName and set that node).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: cursor-otel-reader
+  namespace: cursor-otel
+spec:
+  terminationGracePeriodSeconds: 1 # stops at once (it only sleeps)
+  # nodeName: <node of the collector pod>
+  securityContext:
+    runAsUser: 10001
+    runAsGroup: 10001
+    runAsNonRoot: true
+  containers:
+    - name: reader
+      image: busybox:1.38.0-musl@sha256:80e38f9a1b39188b8bdb28879178edb322a4402b081a9aedda1924609decd6f6
+      command: ["sleep", "3600"]
+      securityContext:
+        readOnlyRootFilesystem: true
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      volumeMounts:
+        - name: data
+          mountPath: /data
+          readOnly: true
+  volumes:
+    - name: data
+      persistentVolumeClaim:
+        claimName: cursor-otel-data
+        readOnly: true

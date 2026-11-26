@@ -1,0 +1,16 @@
+# Adds sending to ClickHouse to the Docker Compose collector.
+# Add it to COMPOSE_FILE in .env (see .env.example), then: docker compose up -d
+# In .env:
+#   CLICKHOUSE_ENDPOINT=tcp://clickhouse.internal:9000
+#   CLICKHOUSE_USER=cursor_otel
+#   CLICKHOUSE_PASSWORD=...
+
+services:
+  collector:
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/clickhouse.yaml"]
+    environment:
+      CLICKHOUSE_ENDPOINT: ${CLICKHOUSE_ENDPOINT:?set CLICKHOUSE_ENDPOINT in .env}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:?set CLICKHOUSE_USER in .env}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?set CLICKHOUSE_PASSWORD in .env}
+    volumes:
+      - ./collector.clickhouse.yaml:/etc/otelcol/clickhouse.yaml:ro
